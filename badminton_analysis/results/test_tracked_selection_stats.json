@@ -1,0 +1,16 @@
+{
+  "video": "test.mp4",
+  "frames": 600,
+  "fps": 30.0,
+  "roi_fractions": [
+    0.246,
+    0.696,
+    0.786,
+    1.0
+  ],
+  "frames_with_selected_player": 557,
+  "selection_rate_pct": 92.8,
+  "id_switches_of_selected_player": 2,
+  "distinct_track_ids_seen": 10,
+  "detections_rejected_by_roi": 389
+}
