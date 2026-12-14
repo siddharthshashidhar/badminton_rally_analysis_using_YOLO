@@ -1,0 +1,11 @@
+              precision    recall  f1-score   support
+
+       clear       0.50      0.48      0.49        21
+       drive       0.38      0.05      0.09        56
+        drop       0.23      0.60      0.33        20
+        lift       0.00      0.00      0.00         8
+       smash       0.58      0.73      0.65        15
+
+    accuracy                           0.30       120
+   macro avg       0.34      0.37      0.31       120
+weighted avg       0.37      0.30      0.27       120
