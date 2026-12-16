@@ -5,7 +5,7 @@ scipy
 scikit-learn
 joblib
 matplotlib
-opencv-python
+opencv-python-headless
 ultralytics
 tqdm
 imageio-ffmpeg
