@@ -1,11 +1,14 @@
+streamlit
 numpy
 pandas
 scipy
 scikit-learn
+joblib
 matplotlib
-seaborn
 opencv-python
 ultralytics
 tqdm
-yt-dlp
-streamlit
+imageio-ffmpeg
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision

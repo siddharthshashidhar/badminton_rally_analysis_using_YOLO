@@ -68,10 +68,12 @@ def pick_roi(frame):
     return roi
 
 
-def track_player(video, model, roi, pick):
+def track_player(video, model, roi, pick, progress=None, max_frames=None):
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     W, H, n = int(cap.get(3)), int(cap.get(4)), int(cap.get(7))
+    if max_frames:
+        n = min(n, int(max_frames))
     if pick:
         ok, first = cap.read()
         if not ok:
@@ -80,10 +82,12 @@ def track_player(video, model, roi, pick):
         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
     rx1, ry1, rx2, ry2 = roi[0] * W, roi[1] * H, roi[2] * W, roi[3] * H
     out, prev, miss = [], None, 0
-    for _ in tqdm(range(n), desc="pose"):
+    for fi in tqdm(range(n), desc="pose"):
         ok, frame = cap.read()
         if not ok:
             break
+        if progress is not None and fi % 5 == 0:
+            progress(fi / max(n, 1))
         r = model(frame, verbose=False, conf=0.3)[0]
         cands = []
         if r.boxes is not None and len(r.boxes) > 0 and r.keypoints is not None:
@@ -139,7 +143,7 @@ def detect_strokes(kp, fps, min_speed, min_gap_s=0.6):
     return peaks, best, thr
 
 
-def render(video, out_path, kp, fps, W, H, roi, events, show_s=1.5):
+def render(video, out_path, kp, fps, W, H, roi, events, show_s=1.5, progress=None):
     cap = cv2.VideoCapture(str(video))
     wr = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (W, H))
     show = int(show_s * fps)
@@ -148,6 +152,8 @@ def render(video, out_path, kp, fps, W, H, roi, events, show_s=1.5):
         ok, frame = cap.read()
         if not ok:
             break
+        if progress is not None and f % 10 == 0:
+            progress(f / max(len(kp), 1))
         cv2.rectangle(frame, (rx1, ry1), (rx2, ry2), (255, 150, 0), 1)
         if not np.isnan(kp[f, 0, 0]):
             draw_skeleton(frame, kp[f], (0, 220, 0))
@@ -185,6 +191,39 @@ def play(path, fps):
     cv2.destroyAllWindows()
 
 
+def classify_strokes(kp, fps, peaks, speed, clf, sum_names, min_conf, rally_gap):
+    """Classify the window around every detected swing. Returns (DataFrame or None, events for rendering)."""
+    half = int(round(0.55 * fps))
+    rows, events = [], []
+    for p in peaks:
+        a, b = max(0, p - half), min(len(kp), p + half + 1)
+        r = feat.clip_features(kp[a:b], fps)
+        if r is None:
+            continue
+        x = np.nan_to_num(np.array([[r["summ"].get(n, 0.0) for n in sum_names]], dtype=float))
+        proba = clf.predict_proba(x)[0]
+        k = int(np.argmax(proba))
+        label, conf = str(clf.classes_[k]), float(proba[k])
+        rows.append({"time_sec": round(p / fps, 2), "frame": int(p), "shot_type": label,
+                     "confidence": round(conf, 3), "peak_wrist_speed": round(float(speed[p]), 2),
+                     **{f"p_{c}": round(float(v), 3) for c, v in zip(clf.classes_, proba)}})
+        events.append({"frame": int(p), "time": p / fps, "label": label, "conf": conf,
+                       "uncertain": conf < min_conf})
+
+    if not rows:
+        return None, []
+    df = pd.DataFrame(rows)
+    rid, last, ids = 1, None, []
+    for t in df.time_sec:
+        if last is not None and t - last > rally_gap:
+            rid += 1
+        ids.append(rid)
+        last = t
+    df.insert(0, "rally_id", ids)
+    df.insert(0, "stroke_id", range(1, len(df) + 1))
+    return df, events
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--video", required=True)
@@ -219,34 +258,9 @@ def main():
     peaks, speed, thr = detect_strokes(kp, fps, args.min_speed)
     print(f"\nSwing threshold {thr:.2f} torso-lengths/s -> {len(peaks)} candidate strokes")
 
-    half = int(round(0.55 * fps))
-    rows, events = [], []
-    for p in peaks:
-        a, b = max(0, p - half), min(len(kp), p + half + 1)
-        r = feat.clip_features(kp[a:b], fps)
-        if r is None:
-            continue
-        x = np.nan_to_num(np.array([[r["summ"].get(n, 0.0) for n in sum_names]], dtype=float))
-        proba = clf.predict_proba(x)[0]
-        k = int(np.argmax(proba))
-        label, conf = str(clf.classes_[k]), float(proba[k])
-        rows.append({"time_sec": round(p / fps, 2), "frame": int(p), "shot_type": label,
-                     "confidence": round(conf, 3), "peak_wrist_speed": round(float(speed[p]), 2),
-                     **{f"p_{c}": round(float(v), 3) for c, v in zip(clf.classes_, proba)}})
-        events.append({"frame": int(p), "time": p / fps, "label": label, "conf": conf,
-                       "uncertain": conf < args.min_conf})
-
-    if not rows:
+    df, events = classify_strokes(kp, fps, peaks, speed, clf, sum_names, args.min_conf, args.rally_gap)
+    if df is None:
         raise SystemExit("No strokes classified. Try a lower --min-speed (e.g. 0.8) or a different court area.")
-    df = pd.DataFrame(rows)
-    rid, last, ids = 1, None, []
-    for t in df.time_sec:
-        if last is not None and t - last > args.rally_gap:
-            rid += 1
-        ids.append(rid)
-        last = t
-    df.insert(0, "rally_id", ids)
-    df.insert(0, "stroke_id", range(1, len(df) + 1))
     Path("results/annotated_videos").mkdir(parents=True, exist_ok=True)
     csv = Path("results") / f"{name}_strokes.csv"
     df.to_csv(csv, index=False)
