@@ -26,7 +26,7 @@ import matplotlib.pyplot as plt
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 
-st.set_page_config(page_title="Badminton Shot Analysis", page_icon="🏸", layout="wide",
+st.set_page_config(page_title="Badminton Shot Analysis", page_icon="", layout="wide",
                    initial_sidebar_state="collapsed")
 st.markdown("""
 <style>
@@ -204,7 +204,7 @@ def analyze(demo, video_path, roi, pose_name, clf, names, min_speed, min_conf, r
             _, _, W, H = video_info(video_path)
         else:
             fps0 = video_info(video_path)[0]
-            status.info("Step 1/3: finding and tracking the player (slowest step)...")
+            status.info("Step 1/3: finding and tracking the player ...")
             kp, fps, W, H, roi = demo.track_player(
                 video_path, load_pose(pose_name), roi, pick=False,
                 progress=lambda p: bar.progress(min(0.65 * p, 0.65)), max_frames=int(max_seconds * fps0))
@@ -237,7 +237,7 @@ if clf is None:
 demo = load_demo_module()
 
 t_title, t_set = st.columns([6, 1])
-t_title.markdown("### 🏸 Badminton Shot Recognition & Rally Analysis")
+t_title.markdown("###  Badminton Shot Recognition & Rally Analysis")
 with t_set.popover("⚙ Settings"):
     min_speed = st.slider("Swing threshold (torso lengths/s)", 0.5, 3.0, 1.2, 0.1,
                           help="Lower = more strokes detected (and more false ones).")
@@ -256,7 +256,7 @@ with right:
 
 video_path = None
 with left:
-    up = st.file_uploader("Add a match video", type=["mp4", "mov", "avi", "mkv"])
+    up = st.file_uploader("Add a video", type=["mp4", "mov", "avi", "mkv"])
     samples = sorted(list(Path("samples").glob("*.mp4")) + list(Path("clips").glob("*.mp4")))
     sample = None
     if samples:
@@ -318,7 +318,7 @@ with right:
         m[1].metric("Rallies", int(df.rally_id.max()))
         m[2].metric("Mean tempo (strokes/s)", f"{tempo.mean():.2f}" if len(tempo) else "n/a")
         m[3].metric("Uncertain strokes", int((df.confidence < min_conf).sum()))
-        t0, t1, t2, t3, t4 = st.tabs(["🎥 Video", "Strokes", "Rallies", "Transitions", "Swing detection"])
+        t0, t1, t2, t3, t4 = st.tabs(["Video", "Strokes", "Rallies", "Transitions", "Swing detection"])
         with t0:
             a, b = st.columns([3, 2])
             with a:
